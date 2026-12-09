@@ -1,0 +1,13 @@
+#
+# Copyright (C) 2026 BLS-ISP
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+FROM docker.io/vaultwarden/server:1.37.5-alpine
+
+LABEL org.opencontainers.image.title="NS8 Vaultwarden Server" \
+      org.opencontainers.image.description="Hardened Alpine-based Vaultwarden server image with latest OS security patches for NethServer 8" \
+      org.opencontainers.image.source="https://github.com/BLS-ISP/NS8-Vaultwarden" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
+
+RUN apk --no-cache upgrade

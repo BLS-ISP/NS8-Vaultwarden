@@ -47,7 +47,7 @@ def generate_argon2_hash(password: str, server_image: str = "") -> str:
             file=sys.stderr,
         )
 
-    agent.assert_exp(bool(server_image), "SERVER_IMAGE is not defined; cannot hash admin password")
+    agent.assert_exp(bool(server_image), "VAULTWARDEN_SERVER_IMAGE is not defined; cannot hash admin password")
 
     try:
         import pty
@@ -115,7 +115,7 @@ host = (env.get("HOST") or "vaultwarden.local").strip()
 admin_enabled = env.get("ADMIN_ENABLED", "True") == "True"
 admin_password = stored_secrets.get("ADMIN_PASSWORD") or env.get("ADMIN_PASSWORD", "")
 admin_token_hash = stored_secrets.get("ADMIN_TOKEN_HASH") or env.get("ADMIN_TOKEN_HASH", "")
-server_image = env.get("SERVER_IMAGE", "")
+server_image = env.get("VAULTWARDEN_SERVER_IMAGE") or env.get("SERVER_IMAGE", "")
 
 signups_allowed = env.get("SIGNUPS_ALLOWED", "False") == "True"
 signups_verify = env.get("SIGNUPS_VERIFY", "False") == "True"

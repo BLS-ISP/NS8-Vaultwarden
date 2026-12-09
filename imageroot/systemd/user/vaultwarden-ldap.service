@@ -20,6 +20,7 @@ ExecStartPre=/usr/local/bin/runagent ../bin/write-config
 ExecStartPre=/usr/bin/bash -c "for i in {1..30}; do (echo > /dev/tcp/127.0.0.1/${TCP_PORT}) >/dev/null 2>&1 && break; sleep 1; done"
 ExecStart=/usr/bin/podman run \
     --detach \
+    --pull=missing \
     --name vaultwarden-ldap \
     --conmon-pidfile=%t/vaultwarden-ldap.pid \
     --cidfile=%t/vaultwarden-ldap.ctr-id \

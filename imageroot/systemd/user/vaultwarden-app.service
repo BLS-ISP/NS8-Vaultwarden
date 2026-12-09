@@ -18,6 +18,7 @@ ExecStartPre=/bin/rm -f %t/vaultwarden-app.pid %t/vaultwarden-app.ctr-id
 ExecStartPre=/usr/local/bin/runagent ../bin/write-config
 ExecStart=/usr/bin/podman run \
     --detach \
+    --pull=missing \
     --name vaultwarden-app \
     --conmon-pidfile=%t/vaultwarden-app.pid \
     --cidfile=%t/vaultwarden-app.ctr-id \
@@ -26,7 +27,7 @@ ExecStart=/usr/bin/podman run \
     --replace \
     --env-file=%S/state/vaultwarden.env \
     --volume vaultwarden-data:/data:Z \
-    ${SERVER_IMAGE}
+    ${VAULTWARDEN_SERVER_IMAGE}
 ExecReload=/usr/bin/podman kill -s HUP vaultwarden-app
 ExecStop=/usr/bin/podman stop --ignore --cidfile %t/vaultwarden-app.ctr-id -t 20
 ExecStopPost=/usr/bin/podman rm --ignore -f --cidfile %t/vaultwarden-app.ctr-id

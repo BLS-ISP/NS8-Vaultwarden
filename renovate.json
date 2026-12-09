@@ -8,20 +8,6 @@
       "matchStrings": ["docker\\.io/library/node:(?<currentValue>[-0-9\\.a-z]+)"],
       "datasourceTemplate": "docker",
       "depNameTemplate": "library/node"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/build-images.sh/"],
-      "matchStrings": ["docker\\.io/vaultwarden/server:(?<currentValue>[-0-9\\.a-z]+)"],
-      "datasourceTemplate": "docker",
-      "depNameTemplate": "vaultwarden/server"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/build-images.sh/"],
-      "matchStrings": ["docker\\.io/vividboarder/vaultwarden_ldap:(?<currentValue>[-0-9\\.a-z]+)"],
-      "datasourceTemplate": "docker",
-      "depNameTemplate": "vividboarder/vaultwarden_ldap"
     }
   ]
 }

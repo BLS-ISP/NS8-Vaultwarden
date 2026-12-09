@@ -11,12 +11,12 @@
 
 ## Features
 
-- **Vaultwarden (`1.37.5`)** running in a rootless Podman pod behind the NS8 Traefik reverse proxy (including WebSocket support)
+- **Vaultwarden (`1.37.5`, hardened Alpine image `ghcr.io/bls-isp/vaultwarden-server`)** running in a rootless Podman pod behind the NS8 Traefik reverse proxy (including WebSocket support)
 - **Let's Encrypt & HTTP-to-HTTPS redirect** configurable via the NS8 Web UI
 - **Admin Panel (`/admin`) & Argon2id PHC hashing** (toggleable in the NS8 Web UI; plaintext admin passwords entered in the UI are automatically converted to an Argon2id PHC `ADMIN_TOKEN` via `/vaultwarden hash`)
 - **Registration & Security Policies** (`SIGNUPS_ALLOWED`, `SIGNUPS_VERIFY`, `SIGNUPS_DOMAINS_WHITELIST`, `INVITATIONS_ALLOWED`, `SENDS_ALLOWED`, `EMERGENCY_ACCESS_ALLOWED`, `ORG_EVENTS_ENABLED`, `SHOW_PASSWORD_HINT`) directly manageable from the NS8 Web UI
 - **NS8 Smarthost / SMTP integration** (automatic discovery from Redis and reload on `smarthost-changed` events, with optional custom `SMTP_FROM` sender address)
-- **NS8 LDAP / Active Directory user invitation sync** (optional `vividboarder/vaultwarden_ldap:2.2.1` sidecar container connected via `Ldapproxy` that automatically invites domain users with an email address to Vaultwarden, including `user-domain-changed` event support)
+- **NS8 LDAP / Active Directory user invitation sync** (optional hardened `ghcr.io/bls-isp/vaultwarden-ldap` sidecar based on `vividboarder/vaultwarden_ldap:2.2.1` + patched Ubuntu 24.04 runtime connected via `Ldapproxy` that automatically invites domain users with an email address to Vaultwarden, including `user-domain-changed` event support)
 - **Mobile Push Notifications** (configurable Bitwarden Push Relay `PUSH_INSTALLATION_ID`, `PUSH_INSTALLATION_KEY`, and `PUSH_RELAY_URI`)
 - **Consistent Online SQLite Backup, Restore & Clone/Move** (`module-dump-state` runs `/vaultwarden backup` using SQLite `VACUUM INTO` prior to restic snapshots, and `restore-module` promotes the clean snapshot on restore)
 
@@ -117,8 +117,8 @@ api-cli run module/vaultwarden1/configure-module --data '{
 ### Systemd User Units (`imageroot/systemd/user/`)
 
 - `vaultwarden.service`: Manages the rootless Podman pod (`vaultwarden`) with port mapping `127.0.0.1:${TCP_PORT}:80` and `--network=slirp4netns:allow_host_loopback=true`.
-- `vaultwarden-app.service`: Runs the `docker.io/vaultwarden/server:1.37.5` (`${SERVER_IMAGE}`) container inside the pod. Executes `../bin/write-config` prior to startup to render `state/vaultwarden.env` from the module environment and Redis smarthost settings.
-- `vaultwarden-ldap.service`: Optional container (`docker.io/vividboarder/vaultwarden_ldap:2.2.1`, `${VAULTWARDEN_LDAP_IMAGE}`) inside the pod that queries the bound NS8 `Ldapproxy` domain (`10.0.2.2:<port>`) using `state/ldap_config.toml` and automatically sends Vaultwarden invitations to discovered LDAP/AD users via `http://127.0.0.1:80/admin/invite`.
+- `vaultwarden-app.service`: Runs the hardened Alpine-based `ghcr.io/bls-isp/vaultwarden-server` (`${VAULTWARDEN_SERVER_IMAGE}`, upstream `docker.io/vaultwarden/server:1.37.5-alpine` with latest OS security patches) container inside the pod. Executes `../bin/write-config` prior to startup to render `state/vaultwarden.env` from the module environment and Redis smarthost settings.
+- `vaultwarden-ldap.service`: Optional container (`ghcr.io/bls-isp/vaultwarden-ldap`, `${VAULTWARDEN_LDAP_IMAGE}`, upstream `vividboarder/vaultwarden_ldap:2.2.1` binary on a patched Ubuntu 24.04 runtime) inside the pod that queries the bound NS8 `Ldapproxy` domain (`10.0.2.2:<port>`) using `state/ldap_config.toml` and automatically sends Vaultwarden invitations to discovered LDAP/AD users via `http://127.0.0.1:80/admin/invite`.
 
 ### Persistent Volumes (`imageroot/etc/state-include.conf` & `org.nethserver.volumes`)
 

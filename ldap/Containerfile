@@ -1,0 +1,26 @@
+#
+# Copyright (C) 2026 BLS-ISP
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+FROM docker.io/vividboarder/vaultwarden_ldap:2.2.1 AS upstream
+
+FROM docker.io/library/ubuntu:24.04
+
+LABEL org.opencontainers.image.title="NS8 Vaultwarden LDAP Sync" \
+      org.opencontainers.image.description="Hardened Vaultwarden LDAP user invitation sync sidecar with latest OS security patches for NethServer 8" \
+      org.opencontainers.image.source="https://github.com/BLS-ISP/NS8-Vaultwarden" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later"
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get dist-upgrade -y \
+    && apt-get install -y --no-install-recommends ca-certificates libssl3t64 \
+    && apt-get autoremove -y --purge \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=upstream /usr/local/bin/vaultwarden_ldap /usr/local/bin/vaultwarden_ldap
+
+CMD ["/usr/local/bin/vaultwarden_ldap"]

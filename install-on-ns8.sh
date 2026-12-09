@@ -25,12 +25,16 @@ for cmd in buildah podman add-module; do
     fi
 done
 
-# Remove previous local module image if present so add-module picks up the fresh build
-podman rmi -f "${IMAGE_URL}" "${REPOBASE}/vaultwarden:latest" 2>/dev/null || true
+# Remove previous local module images if present so add-module picks up the fresh build
+for img in vaultwarden vaultwarden-server vaultwarden-ldap; do
+    podman rmi -f "${REPOBASE}/${img}:${IMAGETAG}" "${REPOBASE}/${img}:latest" 2>/dev/null || true
+done
 
-# Build the module image locally and tag with SemVer
+# Build the module and runtime images locally and tag with SemVer
 bash ./build-images.sh
-podman tag "${REPOBASE}/vaultwarden:latest" "${IMAGE_URL}"
+for img in vaultwarden vaultwarden-server vaultwarden-ldap; do
+    podman tag "${REPOBASE}/${img}:latest" "${REPOBASE}/${img}:${IMAGETAG}"
+done
 
 echo "============================================================"
 echo " Installing Vaultwarden Module (${IMAGE_URL}) on Node ${NODE_ID}..."
