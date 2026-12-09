@@ -9,7 +9,18 @@ set -e
 
 exec 1>&2
 
+# Capture any legacy server image reference (from <= 1.0.7) for post-restart cleanup
+LEGACY_SERVER_IMAGE="${SERVER_IMAGE:-}"
+
+# Ensure required runtime container images are pulled locally before restarting services
+for img in "${VAULTWARDEN_SERVER_IMAGE:-}" "${VAULTWARDEN_LDAP_IMAGE:-}"; do
+    if [[ -n "${img}" ]] && ! podman image exists "${img}"; then
+        podman pull "${img}"
+    fi
+done
+
 # Migrate any legacy secrets from environment/Redis to secrets.env (mode 0600)
+# and remove obsolete SERVER_IMAGE variables replaced by VAULTWARDEN_SERVER_IMAGE.
 python3 - <<'EOF'
 import os
 import sys
@@ -34,6 +45,12 @@ for key in ("ADMIN_PASSWORD", "ADMIN_TOKEN_HASH", "PUSH_INSTALLATION_KEY"):
         agent.unset_env(key)
         unset_any = True
 
+if os.environ.get("VAULTWARDEN_SERVER_IMAGE"):
+    for legacy_img_key in ("SERVER_IMAGE", "PREV_SERVER_IMAGE"):
+        if legacy_img_key in os.environ:
+            agent.unset_env(legacy_img_key)
+            unset_any = True
+
 if changed:
     agent.write_envfile(secrets_path, stored)
     os.chmod(secrets_path, 0o600)
@@ -53,4 +70,9 @@ if systemctl --user is-enabled --quiet vaultwarden.service; then
         systemctl --user disable --now vaultwarden-ldap.service 2>/dev/null || true
         systemctl --user restart vaultwarden.service vaultwarden-app.service
     fi
+fi
+
+# Clean up the old upstream Debian image after services are running on VAULTWARDEN_SERVER_IMAGE
+if [[ -n "${LEGACY_SERVER_IMAGE}" && "${LEGACY_SERVER_IMAGE}" != "${VAULTWARDEN_SERVER_IMAGE:-}" ]]; then
+    podman image rm "${LEGACY_SERVER_IMAGE}" 2>/dev/null || true
 fi

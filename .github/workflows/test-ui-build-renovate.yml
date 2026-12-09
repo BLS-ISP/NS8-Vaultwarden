@@ -8,6 +8,7 @@ on:
 
 jobs:
   build:
+    name: Validate UI, schemas, Python & Robot syntax
     runs-on: ubuntu-latest
 
     env:
@@ -17,17 +18,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Validate Python scripts, JSON schemas, and Robot Framework syntax
+      - name: Validate Python scripts, JSON schemas, LF endings, and Robot Framework syntax
         run: |
           python3 -m pip install --quiet robotframework robotframework-sshlibrary
           python3 - <<'EOF'
           import json
           import os
           import subprocess
+          import sys
 
           for rel in subprocess.check_output(["git", "ls-files"], text=True).splitlines():
               if not os.path.isfile(rel):
                   continue
+              if rel.startswith("imageroot/") or rel.endswith((".sh", ".service", "Containerfile")):
+                  raw = open(rel, "rb").read()
+                  if b"\r\n" in raw:
+                      print(f"ERROR: CRLF line endings detected in {rel}", file=sys.stderr)
+                      sys.exit(1)
               if rel.endswith(".json") and not rel.startswith(".devcontainer"):
                   with open(rel, encoding="utf-8") as fp:
                       json.load(fp)
@@ -64,3 +71,116 @@ jobs:
       - name: Build application
         run: yarn build
         working-directory: ./ui
+
+  container-security:
+    name: Build hardened runtime images, smoke-test & scan with Trivy 0.77.0
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Build hardened vaultwarden-server and vaultwarden-ldap images
+        run: |
+          docker build -f server/Containerfile -t local/vaultwarden-server:ci server
+          docker build -f ldap/Containerfile -t local/vaultwarden-ldap:ci ldap
+
+      - name: Smoke-test vaultwarden-server (Alpine binary, /alive & SQLite backup)
+        run: |
+          docker run --rm --entrypoint /vaultwarden local/vaultwarden-server:ci --version
+          DATA_DIR="$(mktemp -d)"
+          trap 'docker rm -f vw-smoke >/dev/null 2>&1 || true; rm -rf "${DATA_DIR}"' EXIT
+          docker run -d --name vw-smoke -p 127.0.0.1:18080:80 \
+            -e DOMAIN=http://127.0.0.1:18080 \
+            -v "${DATA_DIR}:/data" \
+            local/vaultwarden-server:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/alive >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18080/alive
+          docker exec vw-smoke /vaultwarden backup
+          docker exec vw-smoke sh -c 'ls -la /data/db_*.sqlite3'
+          docker exec vw-smoke sh -c 'rm -f /data/db_*.sqlite3'
+
+      - name: Smoke-test vaultwarden-ldap (Ubuntu 24.04 runtime linkage & no libssl-dev)
+        run: |
+          docker run --rm --entrypoint /bin/sh local/vaultwarden-ldap:ci -c '
+            set -e
+            ls -la /usr/local/bin/vaultwarden_ldap
+            ldd /usr/local/bin/vaultwarden_ldap
+            if ldd /usr/local/bin/vaultwarden_ldap | grep -q "not found"; then
+              echo "ERROR: Missing shared library for vaultwarden_ldap" >&2
+              exit 1
+            fi
+            if dpkg -s libssl-dev >/dev/null 2>&1; then
+              echo "ERROR: libssl-dev should not be installed in runtime image" >&2
+              exit 1
+            fi
+            # Binary should execute cleanly (non-linker error when config is absent)
+            set +e
+            /usr/local/bin/vaultwarden_ldap >/tmp/ldap_out 2>&1
+            rc=$?
+            set -e
+            cat /tmp/ldap_out
+            if grep -qiE "error while loading shared libraries|cannot open shared object" /tmp/ldap_out; then
+              echo "ERROR: Dynamic linker failure" >&2
+              exit 1
+            fi
+            echo "vaultwarden_ldap exited with rc=${rc} (no dynamic linker issues)"
+          '
+
+      - name: Scan images with Trivy 0.77.0 (report all severities & gate fixable CRITICAL/HIGH)
+        run: |
+          mkdir -p trivy-reports
+          for img in vaultwarden-server vaultwarden-ldap; do
+            echo "============================================================"
+            echo "Trivy 0.77.0 full scan: local/${img}:ci"
+            echo "============================================================"
+            docker save "local/${img}:ci" -o "trivy-reports/${img}.tar"
+            docker run --rm \
+              -v trivy-cache:/root/.cache/ \
+              -v "${PWD}/trivy-reports:/work" \
+              aquasec/trivy:0.77.0 image \
+              --scanners vuln \
+              --input "/work/${img}.tar" \
+              --format json \
+              --output "/work/${img}.json"
+
+            python3 - "trivy-reports/${img}.json" "${img}" <<'EOF'
+          import json, sys
+          path, name = sys.argv[1], sys.argv[2]
+          data = json.load(open(path))
+          counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+          fixable = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0}
+          fixable_ch = []
+          unfixable_ch = []
+          for res in data.get("Results") or []:
+              for v in res.get("Vulnerabilities") or []:
+                  sev = v.get("Severity", "UNKNOWN")
+                  counts[sev] = counts.get(sev, 0) + 1
+                  fixed = v.get("FixedVersion") or ""
+                  if fixed:
+                      fixable[sev] = fixable.get(sev, 0) + 1
+                      if sev in ("CRITICAL", "HIGH"):
+                          fixable_ch.append((sev, v.get("PkgName"), v.get("VulnerabilityID"), v.get("InstalledVersion"), fixed))
+                  elif sev in ("CRITICAL", "HIGH"):
+                      unfixable_ch.append((sev, v.get("PkgName"), v.get("VulnerabilityID"), v.get("InstalledVersion")))
+          total_fixable = sum(fixable.values())
+          os_info = (data.get("Metadata") or {}).get("OS") or {}
+          os_str = f"{os_info.get('Family', 'unknown')} {os_info.get('Name', '')}".strip()
+          print(f"[{name}] OS={os_str} | Total: CRITICAL={counts['CRITICAL']} HIGH={counts['HIGH']} MEDIUM={counts['MEDIUM']} LOW={counts['LOW']} | Fixable total={total_fixable} (CRITICAL={fixable['CRITICAL']}, HIGH={fixable['HIGH']})")
+          if unfixable_ch:
+              print(f"[{name}] Unfixable CRITICAL/HIGH ({len(unfixable_ch)}):")
+              for item in unfixable_ch[:20]:
+                  print("  ", item)
+          if fixable_ch:
+              print(f"[{name}] ERROR: Fixable CRITICAL/HIGH found ({len(fixable_ch)}):")
+              for item in fixable_ch:
+                  print("  ", item)
+              sys.exit(1)
+          EOF
+            rm -f "trivy-reports/${img}.tar"
+          done
