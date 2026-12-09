@@ -13,7 +13,7 @@ Check if vaultwarden is installed correctly
     ${output}  ${rc} =    Execute Command    add-module ${IMAGE_URL} 1
     ...    return_rc=True
     Should Be Equal As Integers    ${rc}  0
-    &{output} =    Evaluate    json.loads('''${output}''')    modules=json
+    &{output} =    Evaluate    ${output}
     Set Suite Variable    ${module_id}    ${output.module_id}
 
 Check if vaultwarden can be configured
@@ -70,7 +70,7 @@ Check in-place upgrade from 1.0.7 to current image
     ${output}  ${rc} =    Execute Command    add-module ghcr.io/bls-isp/vaultwarden:1.0.7 1
     ...    return_rc=True
     Should Be Equal As Integers    ${rc}  0
-    &{output} =    Evaluate    json.loads('''${output}''')    modules=json
+    &{output} =    Evaluate    ${output}
     ${upgrade_id} =    Set Variable    ${output.module_id}
     ${rc} =    Execute Command    api-cli run module/${upgrade_id}/configure-module --data '{"host":"vault-upgrade.example.org","http2https":false,"lets_encrypt":false,"admin_enabled":true}'
     ...    return_rc=True  return_stdout=False
