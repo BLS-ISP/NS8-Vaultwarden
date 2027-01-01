@@ -20,6 +20,7 @@ ExecStart=/usr/bin/podman run \
     --detach \
     --pull=missing \
     --name vaultwarden-app \
+    --log-driver journald --log-opt tag=vaultwarden \
     --conmon-pidfile=%t/vaultwarden-app.pid \
     --cidfile=%t/vaultwarden-app.ctr-id \
     --cgroups=no-conmon \
